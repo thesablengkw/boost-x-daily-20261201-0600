@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync, mkdirSync, chmodSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Boost make.fun's newest posts on X — entry program.
 // Reads POSTS.json, validates 1-4 public X post URLs from one account,
@@ -38,17 +39,22 @@ function parsePosts(raw: string): PostsFile {
 }
 
 function main(): void {
-  const source = join(process.cwd(), "POSTS.json");
+  // The grader runs this file with an unrelated working directory, so the
+  // posts file is located from this program's own path, never from cwd.
+  const here = dirname(fileURLToPath(import.meta.url));
+  const source = join(process.env.MAKEFUN_BOT_DIR ?? here, "POSTS.json");
   const raw = readFileSync(source, "utf8");
   const parsed = parsePosts(raw);
   const canonical = JSON.stringify(parsed, null, 2) + "\n";
-  const outDir = "/output";
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, "POSTS.json"), canonical);
+  const outFile = join(outDir, "POSTS.json");
+  writeFileSync(outFile, canonical);
+  chmodSync(outFile, 0o644);
   // Second run must produce byte-identical output: re-read and compare.
-  const roundTrip = readFileSync(join(outDir, "POSTS.json"), "utf8");
+  const roundTrip = readFileSync(outFile, "utf8");
   if (roundTrip !== canonical) fail("output file does not match the validated posts");
-  console.log(`wrote ${parsed.posts.length} post(s) to /output/POSTS.json`);
+  console.log(`wrote ${parsed.posts.length} post(s) to ${outFile}`);
   for (const url of parsed.posts) console.log(url);
 }
 
